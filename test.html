@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Club de Natation - Gestion d'Affiches</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    :root {
+      --primary:#1a73e8;--primary-dark:#0d47a1;--secondary:#00bcd4;--light:#f5f5f5;
+      --dark:#333;--success:#4caf50;--error:#f44336;--warning:#ff9800;--gray:#9e9e9e;
+      --shadow:0 2px 10px rgba(0,0,0,0.1);--radius:8px;
+    }
+    *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',sans-serif;}
+    body{background:#f0f2f5;color:var(--dark);}
+    header{background:linear-gradient(135deg,var(--primary),var(--secondary));
+      color:white;padding:1rem 2rem;box-shadow:var(--shadow);}
+    .header-content{display:flex;justify-content:space-between;align-items:center;max-width:1200px;margin:0 auto;}
+    .logo{display:flex;align-items:center;gap:10px;}
+    .logo h1{font-size:1.5rem;}
+    .btn{padding:8px 16px;border:none;border-radius:var(--radius);cursor:pointer;font-weight:500;transition:.3s;display:flex;align-items:center;gap:5px;}
+    .btn-primary{background:white;color:var(--primary);}
+    .btn-secondary{background:rgba(255,255,255,0.2);color:white;border:1px solid rgba(255,255,255,0.3);}
+    .btn:hover{transform:translateY(-2px);box-shadow:0 4px 8px rgba(0,0,0,0.2);}
+    .container{max-width:1200px;margin:2rem auto;padding:0 1rem;}
+    .public-view{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px;}
+    .poster-card{background:white;border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;transition:.3s;}
+    .poster-card:hover{transform:translateY(-5px);}
+    .poster-image{width:100%;height:180px;object-fit:cover;}
+    .poster-content{padding:15px;}
+    .poster-title{font-weight:600;}
+    .poster-date{font-size:.9rem;color:var(--gray);}
+    .poster-tags{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0;}
+    .tag{background:var(--light);padding:3px 8px;border-radius:20px;font-size:.8rem;}
+    .view-btn,.edit-btn,.delete-btn{width:100%;padding:8px;margin-top:8px;border:none;border-radius:var(--radius);cursor:pointer;}
+    .view-btn{background:var(--primary);color:white;}
+    .edit-btn{background:var(--warning);color:white;}
+    .delete-btn{background:var(--error);color:white;}
+    .modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.7);justify-content:center;align-items:center;}
+    .modal-content{background:white;border-radius:var(--radius);padding:20px;max-width:600px;width:90%;position:relative;}
+    .close-modal{position:absolute;top:10px;right:15px;font-size:1.5rem;cursor:pointer;color:var(--gray);}
+  </style>
+</head>
+<body>
+<header>
+  <div class="header-content">
+    <div class="logo"><i class="fas fa-swimmer"></i><h1>Affiches du Club</h1></div>
+    <div>
+      <button id="publicBtn" class="btn btn-primary"><i class="fas fa-eye"></i> Public</button>
+      <button id="loginBtn" class="btn btn-secondary"><i class="fas fa-user-lock"></i> Admin</button>
+      <button id="logoutBtn" class="btn btn-secondary" style="display:none"><i class="fas fa-sign-out-alt"></i> Déconnexion</button>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Vue publique -->
+  <div id="publicView">
+    <h2>Affiches</h2>
+    <div id="postersContainer" class="public-view"></div>
+  </div>
+
+  <!-- Connexion -->
+  <div id="loginView" style="display:none">
+    <h2>Connexion Admin</h2>
+    <input id="user" placeholder="admin"><br><br>
+    <input id="pass" type="password" placeholder="admin123"><br><br>
+    <button id="doLogin" class="btn btn-primary">Se connecter</button>
+    <p id="loginErr" style="color:red"></p>
+  </div>
+
+  <!-- Admin -->
+  <div id="adminView" style="display:none">
+    <h2>Ajouter une affiche</h2>
+    <form id="uploadForm">
+      <input id="title" placeholder="Titre" required><br><br>
+      <input id="date" type="date" required><br><br>
+      <input id="tags" placeholder="Tags (séparés par ,)"><br><br>
+      <input id="image" type="file" accept="image/*" required><br><br>
+      <button class="btn btn-primary">Publier</button>
+    </form>
+    <hr>
+    <h2>Affiches existantes</h2>
+    <div id="adminContainer" class="public-view"></div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="modal" class="modal">
+  <div class="modal-content">
+    <span class="close-modal">&times;</span>
+    <img id="modalImg" style="width:100%;max-height:400px;object-fit:contain">
+    <h3 id="modalTitle"></h3>
+    <p id="modalDate"></p>
+    <div id="modalTags" class="poster-tags"></div>
+  </div>
+</div>
+
+<script>
+const STORAGE="clubPosters";let posters=[];
+const ADMIN_USER="admin",ADMIN_PASS="admin123";
+const pubV=document.getElementById("publicView"),
+      logV=document.getElementById("loginView"),
+      admV=document.getElementById("adminView");
+const postersC=document.getElementById("postersContainer"),
+      adminC=document.getElementById("adminContainer");
+
+function load(){posters=JSON.parse(localStorage.getItem(STORAGE)||"[]");}
+function save(){localStorage.setItem(STORAGE,JSON.stringify(posters));}
+function switchV(v){pubV.style.display=logV.style.display=admV.style.display="none";
+  if(v==="pub")pubV.style.display="block";
+  if(v==="log")logV.style.display="block";
+  if(v==="adm")admV.style.display="block";}
+function render(){
+  postersC.innerHTML=adminC.innerHTML="";
+  if(posters.length===0){postersC.innerHTML="<p>Aucune affiche</p>";adminC.innerHTML="<p>Aucune affiche</p>";return;}
+  posters.sort((a,b)=>new Date(b.date)-new Date(a.date)).forEach(p=>{
+    let card=document.createElement("div");card.className="poster-card";
+    card.innerHTML=`<img src="${p.image}" class="poster-image">
+    <div class="poster-content">
+      <h3 class="poster-title">${p.title}</h3>
+      <p class="poster-date">${new Date(p.date).toLocaleDateString("fr-FR")}</p>
+      <div class="poster-tags">${p.tags.map(t=>`<span class="tag">${t}</span>`).join("")}</div>
+      <button class="view-btn">Voir</button>
+    </div>`;
+    card.querySelector(".view-btn").onclick=()=>openModal(p);
+    postersC.appendChild(card);
+
+    let ac=card.cloneNode(true);
+    let edit=document.createElement("button");edit.textContent="Modifier";edit.className="edit-btn";
+    edit.onclick=()=>editPoster(p.id);
+    let del=document.createElement("button");del.textContent="Supprimer";del.className="delete-btn";
+    del.onclick=()=>{if(confirm("Supprimer ?")){posters=posters.filter(x=>x.id!==p.id);save();render();}};
+    ac.appendChild(edit);ac.appendChild(del);
+    adminC.appendChild(ac);
+  });
+}
+function openModal(p){document.getElementById("modal").style.display="flex";
+  document.getElementById("modalImg").src=p.image;
+  document.getElementById("modalTitle").textContent=p.title;
+  document.getElementById("modalDate").textContent=new Date(p.date).toLocaleDateString("fr-FR");
+  document.getElementById("modalTags").innerHTML=p.tags.map(t=>`<span class="tag">${t}</span>`).join("");}
+document.querySelector(".close-modal").onclick=()=>document.getElementById("modal").style.display="none";
+window.onclick=e=>{if(e.target.id==="modal")document.getElementById("modal").style.display="none";};
+
+function editPoster(id){
+  let p=posters.find(x=>x.id===id);
+  document.getElementById("title").value=p.title;
+  document.getElementById("date").value=p.date;
+  document.getElementById("tags").value=p.tags.join(",");
+  document.getElementById("uploadForm").onsubmit=function(e){
+    e.preventDefault();
+    p.title=document.getElementById("title").value;
+    p.date=document.getElementById("date").value;
+    p.tags=document.getElementById("tags").value.split(",").map(t=>t.trim()).filter(t=>t);
+    let f=document.getElementById("image").files[0];
+    if(f){let r=new FileReader();r.onload=ev=>{p.image=ev.target.result;save();render();this.reset();};r.readAsDataURL(f);}
+    else{save();render();this.reset();}
+    this.onsubmit=handleUpload;
+  }
+}
+function handleUpload(e){
+  e.preventDefault();
+  let f=document.getElementById("image").files[0];
+  if(!f)return;
+  let r=new FileReader();
+  r.onload=ev=>{
+    posters.unshift({id:Date.now(),title:document.getElementById("title").value,
+      date:document.getElementById("date").value,
+      tags:document.getElementById("tags").value.split(",").map(t=>t.trim()).filter(t=>t),
+      image:ev.target.result});
+    save();render();e.target.reset();
+  };
+  r.readAsDataURL(f);
+}
+document.getElementById("uploadForm").onsubmit=handleUpload;
+
+// Navigation
+document.getElementById("publicBtn").onclick=()=>switchV("pub");
+document.getElementById("loginBtn").onclick=()=>switchV("log");
+document.getElementById("logoutBtn").onclick=()=>{switchV("pub");document.getElementById("logoutBtn").style.display="none";};
+document.getElementById("doLogin").onclick=()=>{
+  if(document.getElementById("user").value===ADMIN_USER && document.getElementById("pass").value===ADMIN_PASS){
+    switchV("adm");document.getElementById("logoutBtn").style.display="inline-block";document.getElementById("loginErr").textContent="";
+  }else{document.getElementById("loginErr").textContent="Mauvais identifiants";}
+};
+
+load();render();switchV("pub");
+</script>
+</body>
+</html>
